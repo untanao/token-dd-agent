@@ -2,9 +2,7 @@
 
 > AI-powered crypto due-diligence agent — paste any EVM token address, get a structured risk report in seconds.
 
-Built with **Next.js 14**, **Kimi K2** (Moonshot AI), and a handful of free crypto data APIs. No backend server or database required — everything runs from a single Next.js app.
-
-![screenshot placeholder](./docs/screenshot.png)
+Built with **Next.js 14** and a model-agnostic OpenAI-compatible LLM client. Works out of the box with **Kimi K2** (via Moonshot or Fireworks AI), **Xiaomi MiMo**, OpenAI, DeepSeek, or any other tool-calling LLM behind an OpenAI-style endpoint.
 
 ## What it does
 
@@ -20,6 +18,27 @@ You paste a contract address (ERC-20 on any supported EVM chain). An autonomous 
 
 Everything streams live to the UI via **Server-Sent Events**, so you see each tool call as the agent decides to make it.
 
+## Example output (USDC on Ethereum)
+
+```
+TL;DR  : USDC is a fully reserved, regulated dollar-backed stablecoin
+         issued by Circle; negligible rug-pull or honeypot risk.
+Score  : 10/100  LOW
+Red flags:
+  1. Proxy upgradeability — Circle can change implementation
+  2. Blacklist/freeze functionality (standard for regulated stables)
+  3. Banking counterparty risk on reserves
+  ...
+```
+
+## Example output (PEPE on Ethereum)
+
+```
+TL;DR  : Verified, renounced memecoin with zero taxes and deep liquidity,
+         but contains dormant blacklist/anti-whale code.
+Score  : 45/100  MEDIUM
+```
+
 ## Supported chains
 
 Ethereum · BNB Chain · Base · Polygon · Arbitrum · Optimism · Avalanche
@@ -30,9 +49,9 @@ Ethereum · BNB Chain · Base · Polygon · Arbitrum · Optimism · Avalanche
 
 - **Next.js 14** App Router + TypeScript
 - **Tailwind CSS** for styling
-- **OpenAI SDK** pointed at the Kimi endpoint (`https://api.moonshot.ai/v1`)
-- **Kimi K2** (`kimi-k2-0905-preview`) as the reasoning model
-- **lucide-react** for icons, **react-markdown** + **remark-gfm** for report rendering
+- **OpenAI SDK** pointed at any OpenAI-compatible endpoint
+- **Kimi K2** (`accounts/fireworks/models/kimi-k2p6` via Fireworks) as the default reasoning model — easily swappable to Xiaomi MiMo, OpenAI, DeepSeek, etc.
+- **lucide-react** for icons, **react-markdown** for report rendering
 
 ## Setup
 
@@ -46,14 +65,18 @@ npm install
 
 ### 2. Get API keys (both free)
 
-- **Kimi API key** → https://platform.moonshot.ai/console/api-keys
+- **LLM API key** from any provider:
+  - Kimi (Moonshot): https://platform.moonshot.ai/console/api-keys
+  - Kimi via Fireworks: https://fireworks.ai
+  - Xiaomi MiMo: https://platform.xiaomimimo.com
+  - OpenAI / DeepSeek / etc.
 - **Etherscan V2 API key** (one key works for 50+ EVM chains) → https://etherscan.io/apis
 
 ### 3. Configure environment
 
 ```bash
 cp .env.local.example .env.local
-# edit .env.local and fill in KIMI_API_KEY and ETHERSCAN_API_KEY
+# edit .env.local — set LLM_API_KEY, LLM_BASE_URL, LLM_MODEL, ETHERSCAN_API_KEY
 ```
 
 ### 4. Run
@@ -66,12 +89,12 @@ Open [http://localhost:3000](http://localhost:3000).
 
 ## Environment variables
 
-| Variable            | Required | Default                          | Notes                                      |
-| ------------------- | -------- | -------------------------------- | ------------------------------------------ |
-| `KIMI_API_KEY`      | yes      | —                                | From platform.moonshot.ai                  |
-| `KIMI_BASE_URL`     | no       | `https://api.moonshot.ai/v1`     | Use `.cn` endpoint if in mainland China    |
-| `KIMI_MODEL`        | no       | `kimi-k2-0905-preview`           | Any Kimi model with tool-calling works     |
-| `ETHERSCAN_API_KEY` | yes      | —                                | Free tier: 5 calls/sec, 100k/day           |
+| Variable            | Required | Example                                          |
+| ------------------- | -------- | ------------------------------------------------ |
+| `LLM_API_KEY`       | yes      | `sk-...` or `fw_...`                             |
+| `LLM_BASE_URL`      | yes      | `https://api.fireworks.ai/inference/v1`          |
+| `LLM_MODEL`         | yes      | `accounts/fireworks/models/kimi-k2p6`            |
+| `ETHERSCAN_API_KEY` | yes      | Free at etherscan.io/apis — 5 calls/sec, 100k/day |
 
 GoPlus, DexScreener, Honeypot.is and DuckDuckGo all work without a key.
 
@@ -89,7 +112,7 @@ components/
   ActivityStream.tsx     # Live tool-call feed (left pane)
   ReportView.tsx         # Final DD report + risk badge
 lib/
-  llm.ts                 # Kimi client (OpenAI SDK)
+  llm.ts                 # OpenAI-compatible client
   agent.ts               # Agent loop + system prompt
   types.ts               # Chains + event types
   tools/
@@ -107,18 +130,23 @@ lib/
 The agent loop lives in `lib/agent.ts`:
 
 1. Start the conversation with a system prompt that defines methodology + required final report format.
-2. Call Kimi's chat completion with the 6 tools available and `tool_choice: "auto"`.
-3. If the model returns tool calls, execute each tool, append the result to the conversation, and loop.
+2. Call the LLM chat completion with the 6 tools available and `tool_choice: "auto"`.
+3. If the model returns tool calls, execute each tool (in parallel when the model batches them), append the result to the conversation, and loop.
 4. If the model returns a plain message (no tool calls), that's the final report — stream it to the client and stop.
 5. Hard cap at 12 iterations to prevent runaway loops.
 
-Events streamed to the client:
+Events streamed to the client (via SSE):
 - `status` — progress message
 - `tool_call` — tool name + args
 - `tool_result` — success flag + short preview
 - `final` — full Markdown report
 - `error` — something broke
 - `done` — stream closed
+
+## Verified end-to-end with
+
+- **USDC** (Ethereum) → 8 tool calls → `10/100 LOW`
+- **PEPE** (Ethereum) → 15 tool calls → `45/100 MEDIUM`
 
 ## Deploy
 
@@ -128,7 +156,7 @@ Events streamed to the client:
 vercel --prod
 ```
 
-Set the environment variables (`KIMI_API_KEY`, `ETHERSCAN_API_KEY`, optionally `KIMI_MODEL`, `KIMI_BASE_URL`) in the Vercel dashboard.
+Set the environment variables (`LLM_API_KEY`, `LLM_BASE_URL`, `LLM_MODEL`, `ETHERSCAN_API_KEY`) in the Vercel dashboard.
 
 The `/api/analyze` route is configured with `maxDuration = 300` so longer agent runs won't time out.
 
@@ -145,7 +173,7 @@ npm start
 - Persist reports to SQLite/Postgres and add a `/history` page
 - Add Solana support (use Helius / Solscan + Solana GoPlus endpoint)
 - Add Twitter sentiment via a third-party API
-- Swap Kimi for streaming deltas on the final report so the report types out live
+- Stream the final report token-by-token so the report types out live
 - Cache tool results by `(tool, args)` hash for 10 minutes to cut API costs
 
 ## Disclaimer

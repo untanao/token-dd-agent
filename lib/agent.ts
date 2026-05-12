@@ -1,5 +1,5 @@
 import type OpenAI from "openai";
-import { getLLM, KIMI_MODEL } from "./llm";
+import { getLLM, LLM_MODEL } from "./llm";
 import { TOOL_SCHEMAS, executeTool } from "./tools";
 import { CHAIN_LABELS, type AgentEvent, type Chain } from "./types";
 
@@ -97,7 +97,7 @@ export async function runAgent(
     let response: OpenAI.Chat.Completions.ChatCompletion;
     try {
       response = await client.chat.completions.create({
-        model: KIMI_MODEL,
+        model: LLM_MODEL,
         messages,
         tools: TOOL_SCHEMAS,
         tool_choice: "auto",
