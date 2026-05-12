@@ -199,7 +199,7 @@ function summarize(name: string, data: any): string {
       if (data.supported === false) return data.message;
       return `honeypot=${data.is_honeypot} \u2022 buy_tax=${data.buy_tax ?? "?"} \u2022 sell_tax=${data.sell_tax ?? "?"}`;
     case "web_search":
-      return `${(data.results || []).length} results for "${data.query}"`;
+      return `${(data.results || []).length} results from ${data.source || "none"} for "${data.query}"`;
     case "fetch_url":
       return `Fetched ${data.total_length || 0} chars from ${data.url}`;
     default:
